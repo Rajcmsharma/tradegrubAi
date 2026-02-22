@@ -71,17 +71,34 @@ else:
                 
                 page = context.new_page()
                 try:
-                    # networkidle waits for the JavaScript to finish rendering!
+                    # Wait for the JavaScript to finish rendering
                     page.goto(url, wait_until="networkidle", timeout=15000)
                     html = page.content()
                     
                     # Clean the HTML
                     soup = BeautifulSoup(html, "html.parser")
                     
-                    # Strip out code blocks, nav bars, and footers so they don't pollute the AI's reading
+                    # 1. Strip out code blocks, nav bars, and footers
                     for tag in soup(["script", "style", "nav", "footer"]):
                         tag.extract()
+                    
+                    # ---------------------------------------------------------
+                    # --- NEW: BAKE THE URLS DIRECTLY INTO THE TEXT ---
+                    # ---------------------------------------------------------
+                    for a in soup.find_all('a', href=True):
+                        link_text = a.get_text(strip=True)
                         
+                        # Convert relative links (like '/login') to full absolute URLs
+                        full_url = urljoin(url, a['href']).split('#')[0] 
+                        
+                        # Replace the tag's inner text with "Text (URL)"
+                        if link_text:
+                            a.string = f"{link_text} ({full_url})"
+                        else:
+                            a.string = full_url
+                    # ---------------------------------------------------------
+                            
+                    # 2. Now extract the text! (The URLs will survive this step now)
                     text = re.sub(r"\s+", " ", soup.get_text(separator=" ")).strip()
                     
                     if text:
@@ -89,9 +106,8 @@ else:
                     
                     # Grab links for the next generation
                     if depth < max_depth:
-                        for a in soup.find_all('a', href=True):
-                            # Remove fragments (#) to avoid crawling the same page multiple times
-                            next_url = urljoin(url, a['href']).split('#')[0]
+                        for a_tag in soup.find_all('a', href=True):
+                            next_url = urljoin(url, a_tag['href']).split('#')[0]
                             crawl(next_url, depth + 1)
                             
                 except Exception as e:
