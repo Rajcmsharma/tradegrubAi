@@ -1,5 +1,5 @@
 .venv
-faiss_db
+faiss_index
 dummy.py
 config.py
 __pycache__/
