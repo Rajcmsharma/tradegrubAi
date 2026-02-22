@@ -5,3 +5,5 @@ langchain-text-splitters
 faiss-cpu
 beautifulsoup4
 sentence-transformers
+playwright
+markdownify
