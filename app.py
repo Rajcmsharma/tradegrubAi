@@ -8,7 +8,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.vectorstores import FAISS
 
 # LangChain Model Imports
-from langchain_huggingface import HuggingFaceEmbeddings, HuggingFaceEndpoint
+from langchain_huggingface import HuggingFaceEmbeddings, HuggingFaceEndpoint, ChatHuggingFace
 
 # LangChain Chain & Prompt Imports
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
@@ -17,18 +17,24 @@ from langchain.chains.combine_documents import create_stuff_documents_chain
 from langchain_core.messages import HumanMessage, AIMessage
 
 # --- CONFIGURATION ---
+# (Make sure to set your token in your environment or replace the string below)
 os.environ["HUGGINGFACEHUB_API_TOKEN"] = API_TOKEN 
 TARGET_URL = "https://doc.tradegrub.com/en/home"
 FAISS_INDEX_PATH = "faiss_db"
 
 # --- STEP 1: INITIALIZE MODELS ---
-# We load the embedding math model and the Mistral text-generation model
 embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
-llm = HuggingFaceEndpoint(
+
+# 1. Define the base endpoint
+base_llm = HuggingFaceEndpoint(
     repo_id="mistralai/Mistral-7B-Instruct-v0.2",
     temperature=0.1,
     max_new_tokens=512
 )
+
+# 2. Wrap it in ChatHuggingFace to fix the "conversational" task error!
+llm = ChatHuggingFace(llm=base_llm)
+
 
 # --- STEP 2: SMART CACHING & DATABASE CREATION ---
 def bs4_extractor(html: str) -> str:
