@@ -2,3 +2,4 @@
 faiss_db
 dummy.py
 config.py
+__pycache__/

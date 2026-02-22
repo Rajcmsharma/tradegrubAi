@@ -1,13 +1,16 @@
 import os
 import re
 from bs4 import BeautifulSoup
-from config import API_TOKEN
+from urllib.parse import urljoin
+from playwright.sync_api import sync_playwright
+
 # LangChain Document & FAISS Imports
-from langchain_community.document_loaders import RecursiveUrlLoader
+from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.vectorstores import FAISS
+from config import API_TOKEN
 
-# LangChain Model Imports
+# LangChain Model Imports 
 from langchain_huggingface import HuggingFaceEmbeddings, HuggingFaceEndpoint, ChatHuggingFace
 
 # LangChain Chain & Prompt Imports
@@ -18,30 +21,26 @@ from langchain_core.messages import HumanMessage, AIMessage
 
 # --- CONFIGURATION ---
 # (Make sure to set your token in your environment or replace the string below)
-os.environ["HUGGINGFACEHUB_API_TOKEN"] = API_TOKEN 
+os.environ["HUGGINGFACEHUB_API_TOKEN"] = API_TOKEN
 TARGET_URL = "https://doc.tradegrub.com/en/public/basics"
-FAISS_INDEX_PATH = "faiss_db"
+FAISS_INDEX_PATH = "faiss_index"
+
 
 # --- STEP 1: INITIALIZE MODELS ---
 embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
 
-# 1. Define the base endpoint
+# Define the base endpoint
 base_llm = HuggingFaceEndpoint(
     repo_id="mistralai/Mistral-7B-Instruct-v0.2",
     temperature=0.1,
     max_new_tokens=512
 )
 
-# 2. Wrap it in ChatHuggingFace to fix the "conversational" task error!
+# Wrap it in ChatHuggingFace to fix the "conversational" task error!
 llm = ChatHuggingFace(llm=base_llm)
 
 
 # --- STEP 2: SMART CACHING & DATABASE CREATION ---
-def bs4_extractor(html: str) -> str:
-    soup = BeautifulSoup(html, "html.parser")
-    text = soup.get_text(separator=" ")
-    return re.sub(r"\s+", " ", text).strip()
-
 print("Checking for cached database...")
 if os.path.exists(FAISS_INDEX_PATH):
     print("Found cache! Loading FAISS database instantly...")
@@ -51,10 +50,64 @@ if os.path.exists(FAISS_INDEX_PATH):
         allow_dangerous_deserialization=True
     )
 else:
-    print("No cache found. Crawling website (this might take a minute)...")
-    loader = RecursiveUrlLoader(TARGET_URL, max_depth=2, extractor=bs4_extractor)
-    documents = loader.load()
+    print("No cache found. Crawling SPA website with Playwright (this will take a minute)...")
     
+    # Custom Headless Browser Crawler
+    def scrape_spa_recursively(base_url, max_depth=2):
+        visited = set()
+        documents = []
+
+        with sync_playwright() as p:
+            # Launch the browser exactly ONCE for speed
+            browser = p.chromium.launch(headless=True)
+            context = browser.new_context()
+
+            def crawl(url, depth):
+                if depth > max_depth or url in visited or not url.startswith(base_url):
+                    return
+                
+                visited.add(url)
+                print(f"Crawling (Depth {depth}): {url}")
+                
+                page = context.new_page()
+                try:
+                    # networkidle waits for the JavaScript to finish rendering!
+                    page.goto(url, wait_until="networkidle", timeout=15000)
+                    html = page.content()
+                    
+                    # Clean the HTML
+                    soup = BeautifulSoup(html, "html.parser")
+                    
+                    # Strip out code blocks, nav bars, and footers so they don't pollute the AI's reading
+                    for tag in soup(["script", "style", "nav", "footer"]):
+                        tag.extract()
+                        
+                    text = re.sub(r"\s+", " ", soup.get_text(separator=" ")).strip()
+                    
+                    if text:
+                        documents.append(Document(page_content=text, metadata={"source": url}))
+                    
+                    # Grab links for the next generation
+                    if depth < max_depth:
+                        for a in soup.find_all('a', href=True):
+                            # Remove fragments (#) to avoid crawling the same page multiple times
+                            next_url = urljoin(url, a['href']).split('#')[0]
+                            crawl(next_url, depth + 1)
+                            
+                except Exception as e:
+                    print(f"  -> Failed to crawl {url}: {e}")
+                finally:
+                    page.close()
+
+            crawl(base_url, 1)
+            browser.close()
+            
+        return documents
+
+    # Run the crawler
+    documents = scrape_spa_recursively(TARGET_URL, max_depth=2)
+    
+    print("Splitting text and building database...")
     text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
     splits = text_splitter.split_documents(documents)
     
@@ -129,7 +182,16 @@ while True:
         "chat_history": chat_history[-10:] 
     })
     
-    print(f"\nTradeGrub Bot: {response['answer']}")
+    # DEBUGGING BLOCK: PRINT THE RAW RETRIEVED DATA
+    print("\n[--- DEBUG: WHAT THE AI IS READING ---]")
+    for i, doc in enumerate(response["context"]):
+        source_url = doc.metadata.get('source', 'Unknown')
+        print(f"\n📄 Chunk {i+1} (Source: {source_url})")
+        snippet = doc.page_content[:300].replace('\n', ' ')
+        print(f"Text: {snippet}...")
+    print("\n[-------------------------------------]\n")
+
+    print(f"TradeGrub Bot: {response['answer']}")
     
     # Save the interaction to the memory buffer for the next loop
     chat_history.append(HumanMessage(content=user_input))
