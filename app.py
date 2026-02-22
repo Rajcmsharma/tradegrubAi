@@ -19,7 +19,7 @@ from langchain_core.messages import HumanMessage, AIMessage
 # --- CONFIGURATION ---
 # (Make sure to set your token in your environment or replace the string below)
 os.environ["HUGGINGFACEHUB_API_TOKEN"] = API_TOKEN 
-TARGET_URL = "https://doc.tradegrub.com/en/home"
+TARGET_URL = "https://doc.tradegrub.com/en/public/basics"
 FAISS_INDEX_PATH = "faiss_db"
 
 # --- STEP 1: INITIALIZE MODELS ---
