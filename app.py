@@ -195,17 +195,6 @@ while True:
         "input": user_input,
         "chat_history": chat_history[-10:] 
     })
-    
-    # DEBUGGING BLOCK
-    print("\n[--- DEBUG: WHAT THE AI IS READING ---]")
-    for i, doc in enumerate(response["context"]):
-        source_url = doc.metadata.get('source', 'Unknown')
-        print(f"\n📄 Chunk {i+1} (Source: {source_url})")
-        # You will now see your Markdown Headers in the metadata!
-        print(f"Metadata: {doc.metadata}") 
-        snippet = doc.page_content[:300].replace('\n', ' ')
-        print(f"Text: {snippet}...")
-    print("\n[-------------------------------------]\n")
 
     print(f"TradeGrub Bot: {response['answer']}")
     
