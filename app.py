@@ -1,3 +1,5 @@
+# DONT FORGET TO RUN "playwright install" COMMAND AFTER INSTALLING REQUIREMENTS
+
 import os
 import re
 import markdownify
