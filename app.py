@@ -159,7 +159,7 @@ history_aware_retriever = create_history_aware_retriever(
 # --- STEP 4: BUILD THE FINAL QA CHAIN ---
 qa_system_prompt = (
     "You are a helpful assistant. Use the following pieces of retrieved context "
-    "to answer the question accurately. If you don't know the answer based on the context, "
+    "to answer the question accurately. If you do not know the answer based on the context, "
     "say that you don't know. If a URL is provided in the text, include it in your answer."
     " Do not add or assume any information not available in the text."
     "\n\n"
