@@ -51,7 +51,6 @@ llm = ChatOpenAI(
     max_tokens=512,
 )
 
-
 # --- STEP 2: SMART CACHING, CRAWLING & SEMANTIC CHUNKING ---
 def normalize_url(url: str) -> str:
     """Remove fragments and trailing slashes to avoid crawling duplicate URLs."""
